@@ -1,0 +1,9 @@
+services:
+  gem-discord-bot:
+    build: .
+    container_name: gem-discord-bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - YF_USE_DATA_HUB=false
+      - YF_USER_AGENT=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36
