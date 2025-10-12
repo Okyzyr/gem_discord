@@ -11,13 +11,12 @@ from urllib3.util.retry import Retry
 from requests.adapters import HTTPAdapter
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
-
-# Matplotlib w trybie headless (Docker)
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 # ================== KONFIG ==================
+
 WEBHOOK = os.environ["DISCORD_WEBHOOK_URL"]
 TZ = ZoneInfo(os.environ.get("TZ", "Europe/Warsaw"))
 START = os.environ.get("GEM_START", "2014-01-01")
@@ -26,7 +25,8 @@ CACHE_CSV = os.environ.get("GEM_CACHE_FILE", "monthly_cache.csv")
 PLOT_START = os.environ.get("PLOT_START", START)
 FX_FEE = float(os.environ.get("FX_FEE", "0.005"))  # 0.5%
 
-# Nasze „logiczne” tickery i kandydaci symboli w stooq (pierwszy, który działa, wygrywa)
+# tickery i kandydaci symboli w stooq (wybiera pierwszy działający)
+
 TICKER_MAP = {
     "CSPX.L":  ["cspx.uk", "cspx.l", "spy.us", "ivv.us"],
     "IMEU.L":  ["imeu.uk", "imeu.l", "imea.l", "sxrt.de", "imeu.de"],
@@ -42,6 +42,7 @@ USER_AGENT = os.environ.get(
 )
 
 # ================== DISCORD ==================
+
 def send_discord(text: str):
     r = requests.post(WEBHOOK, json={"content": text}, timeout=20)
     r.raise_for_status()
@@ -60,6 +61,7 @@ def send_discord_with_file(text: str, filepath: str):
         r.raise_for_status()
 
 # ================== FORMATKI ==================
+
 def status_emoji(x: float) -> str:
     if pd.isna(x):
         return "⚪"
@@ -79,6 +81,7 @@ def pick_signal_row(row: pd.Series) -> str:
     return "EUNA.DE"
 
 # ================== HTTP SESJA ==================
+
 def _session() -> requests.Session:
     s = requests.Session()
     s.headers.update({
@@ -102,6 +105,7 @@ def _session() -> requests.Session:
     return s
 
 # ================== POBIERANIE DANYCH ==================
+
 def _stooq_csv(symbol: str, sess: requests.Session) -> pd.DataFrame:
     # stooq dzienny CSV: https://stooq.com/q/d/l/?s=spy.us&i=d
     url = f"{STOOQ_HOST}/q/d/l/"
@@ -140,7 +144,7 @@ def _fetch_all_stooq(start: str) -> pd.DataFrame:
     return daily
 
 def _try_yahoo_fallback(start: str) -> pd.DataFrame:
-    # Fallback tylko gdy stooq padnie – jedno zbiorcze zapytanie.
+    # Fallback tylko gdy stooq padnie
     import yfinance as yf
     sess = _session()
     df = yf.download(
@@ -164,7 +168,7 @@ def fetch_monthly_adj(start=START) -> pd.DataFrame:
     try:
         daily = _fetch_all_stooq(start)
     except Exception as stq_err:
-        # 2) Fallback: Yahoo (jedno pobranie)
+        # 2) Fallback: Yahoo (jedno pobranie) - sprawdzić bo nigdy nie działa. blokada docker przez Yahoo?
         try:
             daily = _try_yahoo_fallback(start)
         except Exception as yf_err:
@@ -180,6 +184,7 @@ def fetch_monthly_adj(start=START) -> pd.DataFrame:
     return monthly[LOGICAL_ORDER]
 
 # ================== SYGNAŁY / SYMULACJA / WYKRES ==================
+
 def compute_signals(monthly: pd.DataFrame) -> pd.Series:
     """Sygnał na miesiąc t to wybór na podstawie momentum z (t-1)."""
     mom12 = monthly.pct_change(12)
@@ -216,9 +221,8 @@ def simulate_gem_equity_with_fx(monthly: pd.DataFrame, fx_fee: float = FX_FEE) -
     return pd.Series(dict(equity), name="GEM_FX")
 
 def plot_indexed_with_gem(monthly: pd.DataFrame, path="gem_chart.png", start_date=PLOT_START):
-    """
-    Wykres: ETF-y (start=1) + GEM z kosztami FX od start_date.
-    """
+    # Wykres: ETF-y (start=1) + GEM z kosztami FX od start_date.
+
     if start_date is not None:
         monthly = monthly[monthly.index >= pd.to_datetime(start_date)]
     monthly = monthly.dropna(how="any")
@@ -250,6 +254,7 @@ def plot_indexed_with_gem(monthly: pd.DataFrame, path="gem_chart.png", start_dat
     return path
 
 # ================== RAPORT ==================
+
 def build_monthly_report(monthly: pd.DataFrame) -> str:
     if monthly.empty or any(t not in monthly.columns for t in LOGICAL_ORDER):
         raise RuntimeError("Brak danych (stooq/yahoo/cache) – sprawdź sieć.")
@@ -304,6 +309,7 @@ def build_monthly_report(monthly: pd.DataFrame) -> str:
     return f"{title}\n\n**Momentum 12m**\n{mom_block}\n{decision}\n\n**📈 Ostatnie 6 miesięcy**\n{hist_block}\n{footer}"
 
 # ================== ZADANIA ==================
+
 def job_monthly_signal():
     try:
         monthly = fetch_monthly_adj(START)
@@ -318,6 +324,7 @@ def job_eom_reminder():
                  "O 23:55 wyślemy oficjalny raport GEM.")
 
 # ================== MAIN ==================
+
 if __name__ == "__main__":
     print(f"⏳ Start GEM bota… RUN_ON_START={RUN_ON_START}, PLOT_START={PLOT_START}, FX_FEE={FX_FEE:.3f}")
     if RUN_ON_START:
